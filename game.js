@@ -1,3 +1,5 @@
+import { COURSE_THEMES, ENTRANT_GROUPS } from "./race-options.js";
+
 const canvas = document.getElementById("arena");
 const context = canvas.getContext("2d");
 
@@ -8,6 +10,14 @@ const simSpeedInput = document.getElementById("simSpeed");
 const simSpeedValue = document.getElementById("simSpeedValue");
 const autoCycleInput = document.getElementById("autoCycle");
 const hudToggleInput = document.getElementById("hudToggle");
+const entrantGroupInput = document.getElementById("entrantGroup");
+const entrantList = document.getElementById("entrantList");
+const racerLabelsInput = document.getElementById("racerLabels");
+const coursePresetInput = document.getElementById("coursePreset");
+const courseThemeInput = document.getElementById("courseTheme");
+const wallStyleInput = document.getElementById("wallStyle");
+const courseEditModeInput = document.getElementById("courseEditMode");
+const courseEditStatus = document.getElementById("courseEditStatus");
 const pathLengthInput = document.getElementById("pathLength");
 const pathLengthValue = document.getElementById("pathLengthValue");
 const widthVarianceInput = document.getElementById("widthVariance");
@@ -231,6 +241,8 @@ const state = {
   finishedOrder: [],
   raceHistory: [],
   raceIndex: 0,
+  entrantGroup: "colors",
+  entrants: ENTRANT_GROUPS.colors.entries.map((entry) => ({ id: entry.id, customName: "" })),
   lastFrame: 0,
   nextAutoRaceAt: 0,
   winningRacer: null,
@@ -290,6 +302,86 @@ function getMusicPattern() {
 
 function intervalToFrequency(rootFrequency, semitoneOffset) {
   return rootFrequency * 2 ** (semitoneOffset / 12);
+}
+
+function getEntrant(index) {
+  const group = ENTRANT_GROUPS[state.entrantGroup] ?? ENTRANT_GROUPS.colors;
+  const selection = state.entrants[index] ?? {};
+  const entry = group.entries.find((item) => item.id === selection.id) ?? group.entries[index % group.entries.length];
+  return { ...entry, name: selection.customName?.trim() || entry.name };
+}
+
+function updateEntrantPreview() {
+  if (!state.course) {
+    return;
+  }
+  syncCourseJson();
+  if (!state.running && !state.resultBanner) {
+    state.racers = createRacers(Number(racerCountInput.value));
+    renderPodium();
+    draw();
+  }
+}
+
+function renderEntrantControls() {
+  const group = ENTRANT_GROUPS[state.entrantGroup] ?? ENTRANT_GROUPS.colors;
+  entrantList.replaceChildren();
+  for (let index = 0; index < Number(racerCountInput.value); index += 1) {
+    const selection = state.entrants[index] ?? { id: group.entries[index % group.entries.length].id, customName: "" };
+    state.entrants[index] = selection;
+
+    const row = document.createElement("div");
+    row.className = "entrant-row";
+    const swatch = document.createElement("span");
+    swatch.className = "entrant-swatch";
+    swatch.style.background = RACER_PALETTE[index].color;
+    const fields = document.createElement("div");
+    fields.className = "entrant-fields";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `レーサー${index + 1}の種類`);
+    group.entries.forEach((entry) => {
+      const option = document.createElement("option");
+      option.value = entry.id;
+      option.textContent = entry.icon ? `${entry.icon} ${entry.name}` : entry.name;
+      select.append(option);
+    });
+    select.value = selection.id;
+    select.addEventListener("change", () => {
+      selection.id = select.value;
+      updateEntrantPreview();
+    });
+    const customName = document.createElement("input");
+    customName.type = "text";
+    customName.maxLength = 16;
+    customName.placeholder = "名前を変更（任意）";
+    customName.setAttribute("aria-label", `レーサー${index + 1}の名前`);
+    customName.value = selection.customName ?? "";
+    customName.addEventListener("input", () => {
+      selection.customName = customName.value;
+      updateEntrantPreview();
+    });
+    fields.append(select, customName);
+    row.append(swatch, fields);
+    entrantList.append(row);
+  }
+}
+
+function setEntrantGroup(groupId, selections = []) {
+  state.entrantGroup = ENTRANT_GROUPS[groupId] ? groupId : "colors";
+  entrantGroupInput.value = state.entrantGroup;
+  const entries = ENTRANT_GROUPS[state.entrantGroup].entries;
+  state.entrants = Array.from({ length: RACER_PALETTE.length }, (_, index) => {
+    const saved = selections[index];
+    return {
+      id: entries.some((entry) => entry.id === saved?.id) ? saved.id : entries[index % entries.length].id,
+      customName: typeof saved?.customName === "string" ? saved.customName.slice(0, 16) : ""
+    };
+  });
+  renderEntrantControls();
+}
+
+function applyCourseTheme() {
+  Object.assign(COLORS, COURSE_THEMES[courseThemeInput.value] ?? COURSE_THEMES.original);
 }
 
 function buildRecordingFilename(extension) {
@@ -1698,7 +1790,7 @@ function updateCourseMeta() {
   if (!state.course) {
     return;
   }
-  courseMeta.textContent = `${state.course.resolvedStyle} / seed ${state.course.seed} / ${state.course.actualLength}`;
+  courseMeta.textContent = `${state.course.resolvedStyle} / seed ${state.course.seed} / ${state.course.actualLength ?? "到達不可"}`;
 }
 
 function syncCourseJson() {
@@ -1709,6 +1801,14 @@ function syncCourseJson() {
   courseJson.value = JSON.stringify(
     {
       preset: state.preset.id,
+      coursePreset: coursePresetInput.value,
+      designTheme: courseThemeInput.value,
+      wallStyle: wallStyleInput.value,
+      entrantGroup: state.entrantGroup,
+      entrants: state.entrants,
+      racerCount: Number(racerCountInput.value),
+      racerLabels: racerLabelsInput.checked,
+      edited: Boolean(state.course.edited),
       requestedStyle: state.course.requestedStyle,
       resolvedStyle: state.course.resolvedStyle,
       seed: state.course.seed,
@@ -1766,6 +1866,85 @@ function rebuildPassableGrid(payload) {
   }
 
   return grid;
+}
+
+function getCourseCell(course, x, y) {
+  return {
+    x: Math.floor((x - course.playfield.left) / course.cellSize),
+    y: Math.floor((y - course.playfield.top) / course.cellSize)
+  };
+}
+
+function updateEditedCourse() {
+  const course = state.course;
+  course.pathRects = [];
+  course.wallRects = [];
+  for (let row = 0; row < course.gridRows; row += 1) {
+    for (let col = 0; col < course.gridCols; col += 1) {
+      const rect = {
+        x: course.playfield.left + col * course.cellSize,
+        y: course.playfield.top + row * course.cellSize,
+        width: course.cellSize,
+        height: course.cellSize
+      };
+      (course.passableGrid[row][col] ? course.pathRects : course.wallRects).push(rect);
+    }
+  }
+  course.breakWalls = (course.breakWalls ?? []).filter((wall) => {
+    const cell = getCourseCell(course, wall.x + wall.width / 2, wall.y + wall.height / 2);
+    return Boolean(course.passableGrid[cell.y]?.[cell.x]);
+  });
+  const goal = getCourseCell(course, course.finishRect.x + course.finishRect.width / 2, course.finishRect.y + course.finishRect.height / 2);
+  const distances = course.startZones.map((zone) => {
+    const start = getCourseCell(course, zone.x + zone.width / 2, zone.y + zone.height / 2);
+    return measureShortestPath(course.passableGrid, [{ ...start, width: 1, height: 1 }], { ...goal, width: 1, height: 1 });
+  });
+  course.validForRace = distances.length > 0 && distances.every(Number.isFinite);
+  course.actualLength = course.validForRace ? Math.min(...distances) : null;
+  course.edited = true;
+  course.resolvedStyle = "手動編集";
+  startButton.disabled = !course.validForRace;
+  recordButton.disabled = !course.validForRace;
+  courseEditStatus.dataset.invalid = String(!course.validForRace);
+  courseEditStatus.textContent = course.validForRace
+    ? `編集済み。すべてのスタートからゴールへ到達できます（最短 ${course.actualLength} マス）。`
+    : "ゴールへ到達できないスタートがあります。道をつなげてください。";
+  updateCourseMeta();
+  syncCourseJson();
+}
+
+function clearCourseEditStatus() {
+  startButton.disabled = false;
+  recordButton.disabled = false;
+  courseEditStatus.dataset.invalid = "false";
+  courseEditStatus.textContent = "編集モードを選び、プレビューをクリックまたはドラッグしてください。スタートとゴールの周辺は固定です。";
+}
+
+function paintCourseAt(event) {
+  if (!state.course || state.running || courseEditModeInput.value === "off") {
+    return;
+  }
+  const bounds = canvas.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * canvas.width / bounds.width;
+  const y = (event.clientY - bounds.top) * canvas.height / bounds.height;
+  const course = state.course;
+  const cell = getCourseCell(course, x, y);
+  if (cell.x < 0 || cell.y < 0 || cell.x >= course.gridCols || cell.y >= course.gridRows) {
+    return;
+  }
+  const goal = getCourseCell(course, course.finishRect.x + course.finishRect.width / 2, course.finishRect.y + course.finishRect.height / 2);
+  const isGoalOrEntrance = Math.abs(cell.x - goal.x) + Math.abs(cell.y - goal.y) <= 1;
+  const isStart = course.startZones.some((zone) => {
+    const start = getCourseCell(course, zone.x + zone.width / 2, zone.y + zone.height / 2);
+    return start.x === cell.x && start.y === cell.y;
+  });
+  const passable = courseEditModeInput.value === "path";
+  if (isGoalOrEntrance || isStart || course.passableGrid[cell.y][cell.x] === passable) {
+    return;
+  }
+  course.passableGrid[cell.y][cell.x] = passable;
+  updateEditedCourse();
+  draw();
 }
 
 function updateStatus(text) {
@@ -1923,6 +2102,7 @@ function createRacers(count) {
   const speed = state.course.racerSpeed;
   return Array.from({ length: count }, (_, index) => {
     const palette = RACER_PALETTE[index];
+    const entrant = getEntrant(index);
     const synthProfile = RACER_SYNTH_PROFILES[index] ?? RACER_SYNTH_PROFILES[0];
     const zone = state.course.startZones[index] ?? state.course.startZones[0];
     const size = clamp(state.course.cellSize * 0.72, 16, 28);
@@ -1931,7 +2111,9 @@ function createRacers(count) {
     const startY = zone.y + (zone.height - size) * 0.5;
     return {
       id: index + 1,
-      label: palette.name,
+      label: entrant.name,
+      icon: entrant.icon ?? "",
+      showLabel: state.entrantGroup !== "colors" || Boolean(state.entrants[index]?.customName?.trim()),
       color: palette.color,
       wave: palette.wave,
       frequency: palette.frequency,
@@ -1980,6 +2162,7 @@ function resetRace(autostart = false) {
 
 function generateCourse(seedValue = seedInput.value) {
   state.course = buildCourse(seedValue);
+  clearCourseEditStatus();
   seedInput.value = String(state.course.seed);
   updateCourseMeta();
   syncCourseJson();
@@ -1987,9 +2170,15 @@ function generateCourse(seedValue = seedInput.value) {
 }
 
 function startRace() {
+  if (state.course?.validForRace === false) {
+    updateStatus("コースをつなげてください");
+    return;
+  }
   if (recorderState.armed && recorderState.mode === "per-race" && !recorderState.mediaRecorder) {
     startRecording(true);
   }
+  courseEditModeInput.value = "off";
+  canvas.classList.remove("is-editing");
   ensureAudioReady();
   state.racers = createRacers(Number(racerCountInput.value));
   state.running = true;
@@ -2619,9 +2808,16 @@ function drawBrickWalls(rects) {
 
     context.fillStyle = (row + col) % 2 === 0 ? COLORS.wall : COLORS.wallAlt;
     context.fillRect(rect.x, rect.y, rect.width, rect.height);
+    if (wallStyleInput.value === "flat") {
+      return;
+    }
     context.strokeStyle = COLORS.mortar;
     context.lineWidth = Math.max(1, rect.width * 0.05);
     context.strokeRect(rect.x + inset, rect.y + inset, rect.width - inset * 2, rect.height - inset * 2);
+
+    if (wallStyleInput.value === "tile") {
+      return;
+    }
 
     context.beginPath();
     context.moveTo(rect.x + inset, midY);
@@ -2642,7 +2838,7 @@ function drawBreakWalls(rects) {
     if (wall.broken) {
       return;
     }
-    context.fillStyle = "#8d4f2c";
+    context.fillStyle = COLORS.breakWall ?? "#8d4f2c";
     context.fillRect(wall.x, wall.y, wall.width, wall.height);
     context.strokeStyle = "#fff2df";
     context.lineWidth = 2;
@@ -2660,7 +2856,7 @@ function drawBreakWalls(rects) {
 function drawMovingWalls(rects, timestamp) {
   const movingWallsState = getMovingWallsState(state.course, state.simElapsed);
   movingWallsState.fillRects.forEach((rect) => {
-    context.fillStyle = "rgba(64, 112, 198, 0.72)";
+    context.fillStyle = `${COLORS.movingWall ?? "#4070c6"}b8`;
     context.fillRect(rect.x, rect.y, rect.width, rect.height);
   });
 }
@@ -2669,8 +2865,8 @@ function drawStartAndGoal() {
   const finish = state.course.finishRect;
 
   state.course.startZones.forEach((zone, index) => {
-    const palette = RACER_PALETTE[index];
-    context.fillStyle = `${palette.color}cc`;
+    const racer = state.racers[index] ?? RACER_PALETTE[index];
+    context.fillStyle = `${racer.color}cc`;
     context.fillRect(zone.x, zone.y, zone.width, zone.height);
     context.strokeStyle = "#fff8ef";
     context.lineWidth = 2;
@@ -2701,6 +2897,23 @@ function drawTrack(timestamp) {
   drawMovingWalls(state.course.movingWalls ?? [], timestamp);
 
   drawStartAndGoal();
+  if (courseEditModeInput.value !== "off" && !state.running) {
+    const { left, top, width, height } = state.course.playfield;
+    context.save();
+    context.strokeStyle = "rgba(39, 35, 29, 0.28)";
+    context.lineWidth = 1;
+    context.beginPath();
+    for (let col = 0; col <= state.course.gridCols; col += 1) {
+      context.moveTo(left + col * state.course.cellSize, top);
+      context.lineTo(left + col * state.course.cellSize, top + height);
+    }
+    for (let row = 0; row <= state.course.gridRows; row += 1) {
+      context.moveTo(left, top + row * state.course.cellSize);
+      context.lineTo(left + width, top + row * state.course.cellSize);
+    }
+    context.stroke();
+    context.restore();
+  }
 }
 
 function drawRacers() {
@@ -2731,6 +2944,12 @@ function drawRacers() {
     context.beginPath();
     context.arc(0, 0, racer.size * 0.5, 0, Math.PI * 2);
     context.fill();
+    if (racer.icon && !racer.eliminated) {
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.font = `${Math.round(racer.size * 0.68)}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      context.fillText(racer.icon, 0, -racer.size * 0.1, racer.size * 0.85);
+    }
     context.fillStyle = "rgba(255,255,255,0.28)";
     context.beginPath();
     context.arc(-racer.size * 0.14, -racer.size * 0.18, racer.size * 0.18, 0, Math.PI * 2);
@@ -2761,6 +2980,35 @@ function drawRacers() {
       context.stroke();
     }
   }
+  drawRacerLabels();
+}
+
+function drawRacerLabels() {
+  if (!racerLabelsInput.checked) return;
+
+  const placed = [];
+  context.save();
+  context.font = '700 12px "IBM Plex Sans JP", sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  for (const racer of state.racers) {
+    if (!racer.showLabel || racer.eliminated) continue;
+    const width = Math.min(120, context.measureText(racer.label).width + 18);
+    const x = clamp(racer.x + racer.size / 2 - width / 2, 2, canvas.width - width - 2);
+    let y = Math.max(2, racer.y - 18);
+    while (y > 2 && placed.some((rect) => x < rect.x + rect.width && x + width > rect.x && y < rect.y + 16 && y + 16 > rect.y)) {
+      y = Math.max(2, y - 17);
+    }
+    placed.push({ x, y, width });
+    drawRoundedRect(x, y, width, 16, 5, "rgba(255, 251, 245, 0.95)");
+    context.fillStyle = racer.color;
+    context.beginPath();
+    context.arc(x + 7, y + 8, 3, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#27231d";
+    context.fillText(racer.label, x + (width + 8) / 2, y + 8, width - 16);
+  }
+  context.restore();
 }
 
 function drawOverlay() {
@@ -2804,7 +3052,7 @@ function drawOverlay() {
     context.fillRect(x, canvas.height - 62, 12, 12);
     context.fillStyle = COLORS.ink;
     context.font = '13px "IBM Plex Sans JP"';
-    context.fillText(`${entry.rank}. ${racer.label}`, x + 18, canvas.height - 52);
+    context.fillText(`${entry.rank}. ${racer.label}`, x + 18, canvas.height - 52, 96);
   });
 
   context.fillStyle = COLORS.muted;
@@ -2872,7 +3120,7 @@ function drawWinnerBanner(timestamp) {
   context.fillText(state.resultBanner.crown ? "KING OF THE RACE" : "RACE RESULT", canvas.width * 0.5, y + 92);
   context.fillStyle = state.resultBanner.accent;
   context.font = '700 52px "Space Grotesk"';
-  context.fillText(state.resultBanner.label, canvas.width * 0.5, y + 142);
+  context.fillText(state.resultBanner.label, canvas.width * 0.5, y + 142, width - 70);
   context.fillStyle = "#171717";
   context.font = '700 22px "IBM Plex Sans JP"';
   context.fillText(state.resultBanner.subtitle, canvas.width * 0.5, y + 178);
@@ -2998,7 +3246,7 @@ function startRecording(skipRaceStart = false) {
   const stream = canvas.captureStream(60);
   const tracks = [...stream.getVideoTracks()];
   if (audioState.mediaDestination) {
-    tracks.push(...audioState.mediaDestination.stream.getAudioTracks());
+    tracks.push(...audioState.mediaDestination.stream.getAudioTracks().map((track) => track.clone()));
   }
 
   recorderState.stream = new MediaStream(tracks);
@@ -3054,6 +3302,18 @@ function applyLoadedCourse(payload) {
     : OUTPUT_PRESETS[0].id;
   outputPresetSelect.value = presetId;
   setCanvasPreset(presetId);
+  coursePresetInput.value = ["gentle", "winding", "branches", "narrow"].includes(payload.coursePreset)
+    ? payload.coursePreset
+    : "custom";
+  courseThemeInput.value = COURSE_THEMES[payload.designTheme] ? payload.designTheme : "original";
+  wallStyleInput.value = ["brick", "flat", "tile"].includes(payload.wallStyle) ? payload.wallStyle : "brick";
+  racerLabelsInput.checked = payload.racerLabels !== false;
+  if (Number.isInteger(payload.racerCount) && payload.racerCount >= 2 && payload.racerCount <= 6) {
+    racerCountInput.value = String(payload.racerCount);
+    racerCountValue.textContent = racerCountInput.value;
+  }
+  setEntrantGroup(payload.entrantGroup ?? "colors", payload.entrants ?? []);
+  applyCourseTheme();
 
   pathLengthInput.value = String(payload.targetLength ?? pathLengthInput.value);
   pathLengthValue.textContent = pathLengthInput.value;
@@ -3107,6 +3367,10 @@ function applyLoadedCourse(payload) {
   };
 
   seedInput.value = String(state.course.seed);
+  clearCourseEditStatus();
+  if (payload.edited) {
+    updateEditedCourse();
+  }
   updateCourseMeta();
   syncCourseJson();
   resetRace(false);
@@ -3119,6 +3383,8 @@ function exportCourseJson() {
   }
 }
 
+setEntrantGroup("colors");
+applyCourseTheme();
 fillSelectOptions();
 loadRaceHistory();
 renderRaceHistory();
@@ -3133,22 +3399,88 @@ generateCourse(seedInput.value);
 
 racerCountInput.addEventListener("input", () => {
   racerCountValue.textContent = racerCountInput.value;
+  renderEntrantControls();
   generateCourse(seedInput.value);
 });
+
+entrantGroupInput.addEventListener("change", () => {
+  setEntrantGroup(entrantGroupInput.value);
+  updateEntrantPreview();
+});
+
+racerLabelsInput.addEventListener("change", () => {
+  syncCourseJson();
+  draw();
+});
+
+courseThemeInput.addEventListener("change", () => {
+  applyCourseTheme();
+  syncCourseJson();
+  draw();
+});
+
+wallStyleInput.addEventListener("change", () => {
+  syncCourseJson();
+  draw();
+});
+
+coursePresetInput.addEventListener("change", () => {
+  const presets = {
+    gentle: { length: 24, width: 70, branch: 15 },
+    winding: { length: 56, width: 35, branch: 20 },
+    branches: { length: 36, width: 50, branch: 85 },
+    narrow: { length: 48, width: 0, branch: 35 }
+  };
+  const preset = presets[coursePresetInput.value];
+  if (!preset) return;
+  pathLengthInput.value = String(preset.length);
+  widthVarianceInput.value = String(preset.width);
+  branchRateInput.value = String(preset.branch);
+  pathLengthValue.textContent = pathLengthInput.value;
+  updateWidthVarianceLabel();
+  updateBranchRateLabel();
+  generateCourse(seedInput.value);
+});
+
+courseEditModeInput.addEventListener("change", () => {
+  canvas.classList.toggle("is-editing", courseEditModeInput.value !== "off");
+  draw();
+});
+
+let paintingCourse = false;
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || courseEditModeInput.value === "off") return;
+  if (state.running) {
+    courseEditStatus.textContent = "コースの編集はレース終了後に行ってください。";
+    return;
+  }
+  event.preventDefault();
+  paintingCourse = true;
+  canvas.setPointerCapture(event.pointerId);
+  paintCourseAt(event);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (paintingCourse) paintCourseAt(event);
+});
+canvas.addEventListener("pointerup", () => { paintingCourse = false; });
+canvas.addEventListener("pointercancel", () => { paintingCourse = false; });
 
 simSpeedInput.addEventListener("input", () => {
   simSpeedValue.textContent = `${Number(simSpeedInput.value).toFixed(1)}x`;
 });
 
 pathLengthInput.addEventListener("input", () => {
+  coursePresetInput.value = "custom";
   pathLengthValue.textContent = pathLengthInput.value;
 });
 
 widthVarianceInput.addEventListener("input", () => {
+  coursePresetInput.value = "custom";
   updateWidthVarianceLabel();
 });
 
 branchRateInput.addEventListener("input", () => {
+  coursePresetInput.value = "custom";
   updateBranchRateLabel();
 });
 

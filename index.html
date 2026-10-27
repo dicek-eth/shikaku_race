@@ -59,6 +59,7 @@
               <span>レーサー数</span>
               <input id="racerCount" type="range" min="2" max="6" step="1" value="4" />
               <strong id="racerCountValue">4</strong>
+              <small class="field-hint">人数を変更するとコースが再生成されます。</small>
             </label>
             <label class="field">
               <span>再生速度</span>
@@ -76,7 +77,38 @@
           </div>
 
           <div class="panel-card">
+            <h2>Racers</h2>
+            <p class="panel-note">参加者の種類と組み合わせを選んでレースを作ります。名前は自由に変更できます。</p>
+            <label class="field">
+              <span>キャラクターの種類</span>
+              <select id="entrantGroup">
+                <option value="colors">カラー</option>
+                <option value="countries">国・地域</option>
+                <option value="prefectures">都道府県</option>
+                <option value="municipalities">市区町村</option>
+                <option value="sports">スポーツ</option>
+              </select>
+            </label>
+            <div id="entrantList" class="entrant-list"></div>
+            <label class="field checkbox">
+              <input id="racerLabels" type="checkbox" checked />
+              <span>レーサーの近くに名前を表示する</span>
+            </label>
+            <p class="field-hint">参加者の変更は次のレースから反映されます。</p>
+          </div>
+
+          <div class="panel-card">
             <h2>Course Generator</h2>
+            <label class="field">
+              <span>コースのプリセット</span>
+              <select id="coursePreset">
+                <option value="custom">自由に設定</option>
+                <option value="gentle">ゆったり</option>
+                <option value="winding">くねくね</option>
+                <option value="branches">分岐たっぷり</option>
+                <option value="narrow">細い道</option>
+              </select>
+            </label>
             <label class="field">
               <span>最短ルート長</span>
               <input id="pathLength" type="range" min="18" max="64" step="2" value="48" />
@@ -126,15 +158,46 @@
           </div>
 
           <div class="panel-card">
+            <h2>Course Design</h2>
+            <label class="field">
+              <span>コースの配色</span>
+              <select id="courseTheme">
+                <option value="original">テラコッタ</option>
+                <option value="ocean">オーシャン</option>
+                <option value="candy">キャンディ</option>
+                <option value="forest">フォレスト</option>
+                <option value="twilight">トワイライト</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>壁の模様</span>
+              <select id="wallStyle">
+                <option value="brick">レンガ</option>
+                <option value="flat">フラット</option>
+                <option value="tile">タイル</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>コースを手で編集</span>
+              <select id="courseEditMode">
+                <option value="off">編集しない</option>
+                <option value="path">道を描く</option>
+                <option value="wall">壁を描く</option>
+              </select>
+            </label>
+            <p id="courseEditStatus" class="field-hint" aria-live="polite">編集モードを選び、プレビューをクリックまたはドラッグしてください。スタートとゴールの周辺は固定です。</p>
+          </div>
+
+          <div class="panel-card">
             <h2>Course Notes</h2>
             <p class="panel-note">
               コースは `15 x 20` グリッド上にランダム生成します。各レーサーには `1 x 1`
               の個別スタート枠があり、ゴールは `1 x 1`、内部は縮小チェッカーで表示します。
-              ゴールは上から `5` 段以内のどこかに置かれ、3辺は壁、1辺だけが入口になります。
+              ゴールは上から `3` 段付近に置かれ、3辺は壁、1辺だけが入口になります。
             </p>
             <p class="panel-note">
               道の長さは、壁を考慮したスタートからゴールまでの最短到達距離です。生成器は、
-              その距離が指定値より短くならないコースだけを採用します。
+              指定値を目標に生成し、難しい場合は可能な範囲で最も長いコースを採用します。
             </p>
             <p class="panel-note">
               道幅モードは `1`, `1-2`, `1-3` マス帯を切り替えます。狭い道が増えるほど、
