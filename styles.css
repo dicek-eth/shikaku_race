@@ -343,6 +343,19 @@ canvas.is-editing {
   margin-bottom: 8px;
 }
 
+.credits {
+  margin: 24px 4px 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+
+.credits a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 1180px) {
   .hero,
   .layout {

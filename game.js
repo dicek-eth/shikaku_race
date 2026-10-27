@@ -1,4 +1,5 @@
 import { COURSE_THEMES, ENTRANT_GROUPS } from "./race-options.js";
+import { PREFECTURE_SHAPES } from "./prefecture-shapes.js";
 
 const canvas = document.getElementById("arena");
 const context = canvas.getContext("2d");
@@ -338,7 +339,7 @@ function renderEntrantControls() {
     const fields = document.createElement("div");
     fields.className = "entrant-fields";
     const select = document.createElement("select");
-    select.setAttribute("aria-label", `レーサー${index + 1}の種類`);
+    select.setAttribute("aria-label", `Racer ${index + 1} selection`);
     group.entries.forEach((entry) => {
       const option = document.createElement("option");
       option.value = entry.id;
@@ -353,8 +354,8 @@ function renderEntrantControls() {
     const customName = document.createElement("input");
     customName.type = "text";
     customName.maxLength = 16;
-    customName.placeholder = "名前を変更（任意）";
-    customName.setAttribute("aria-label", `レーサー${index + 1}の名前`);
+    customName.placeholder = "Custom name (optional)";
+    customName.setAttribute("aria-label", `Racer ${index + 1} name`);
     customName.value = selection.customName ?? "";
     customName.addEventListener("input", () => {
       selection.customName = customName.value;
@@ -764,12 +765,12 @@ function getZoneCenterRow(zone) {
 
 function getWidthMode(varianceRate) {
   if (varianceRate < 34) {
-    return { min: 1, max: 1, label: "1マス" };
+    return { min: 1, max: 1, label: "1 cell" };
   }
   if (varianceRate < 67) {
-    return { min: 1, max: 2, label: "1-2マス" };
+    return { min: 1, max: 2, label: "1-2 cells" };
   }
-  return { min: 1, max: 3, label: "1-3マス" };
+  return { min: 1, max: 3, label: "1-3 cells" };
 }
 
 function buildVariableWidths(path, widthMode, randomFn) {
@@ -1790,7 +1791,7 @@ function updateCourseMeta() {
   if (!state.course) {
     return;
   }
-  courseMeta.textContent = `${state.course.resolvedStyle} / seed ${state.course.seed} / ${state.course.actualLength ?? "到達不可"}`;
+  courseMeta.textContent = `${state.course.resolvedStyle} / seed ${state.course.seed} / ${state.course.actualLength ?? "unreachable"}`;
 }
 
 function syncCourseJson() {
@@ -1902,13 +1903,13 @@ function updateEditedCourse() {
   course.validForRace = distances.length > 0 && distances.every(Number.isFinite);
   course.actualLength = course.validForRace ? Math.min(...distances) : null;
   course.edited = true;
-  course.resolvedStyle = "手動編集";
+  course.resolvedStyle = "custom";
   startButton.disabled = !course.validForRace;
   recordButton.disabled = !course.validForRace;
   courseEditStatus.dataset.invalid = String(!course.validForRace);
   courseEditStatus.textContent = course.validForRace
-    ? `編集済み。すべてのスタートからゴールへ到達できます（最短 ${course.actualLength} マス）。`
-    : "ゴールへ到達できないスタートがあります。道をつなげてください。";
+    ? `Course updated. All starts can reach the finish (shortest route: ${course.actualLength} cells).`
+    : "A start cannot reach the finish. Connect the paths before racing.";
   updateCourseMeta();
   syncCourseJson();
 }
@@ -1917,7 +1918,7 @@ function clearCourseEditStatus() {
   startButton.disabled = false;
   recordButton.disabled = false;
   courseEditStatus.dataset.invalid = "false";
-  courseEditStatus.textContent = "編集モードを選び、プレビューをクリックまたはドラッグしてください。スタートとゴールの周辺は固定です。";
+  courseEditStatus.textContent = "Select an editing mode, then click or drag on the preview. Start and finish areas are fixed.";
 }
 
 function paintCourseAt(event) {
@@ -2021,7 +2022,7 @@ function renderPodium() {
   const ranking = buildRaceRanking();
   if (ranking.length === 0) {
     const item = document.createElement("li");
-    item.textContent = "まだ結果はありません。";
+    item.textContent = "No results yet.";
     podiumList.append(item);
     return;
   }
@@ -2030,11 +2031,11 @@ function renderPodium() {
     const racer = entry.racer;
     const item = document.createElement("li");
     if (entry.type === "finished") {
-      item.textContent = `${entry.rank}位 ${racer.label} ${formatTime(racer.finishTime)}`;
+      item.textContent = `#${entry.rank} ${racer.label} ${formatTime(racer.finishTime)}`;
     } else if (entry.type === "active") {
-      item.textContent = `${entry.rank}位 ${racer.label} ${entry.metric.toFixed(0)}px`;
+      item.textContent = `#${entry.rank} ${racer.label} ${entry.metric.toFixed(0)}px`;
     } else {
-      item.textContent = `${entry.rank}位 ${racer.label} DNF`;
+      item.textContent = `#${entry.rank} ${racer.label} DNF`;
     }
     item.style.color = racer.color;
     podiumList.append(item);
@@ -2059,19 +2060,34 @@ function saveRaceHistory() {
   }
 }
 
+const LEGACY_RACER_NAMES = {
+  "日本": "Japan", "アメリカ": "United States", "フランス": "France", "ブラジル": "Brazil",
+  "イギリス": "United Kingdom", "ドイツ": "Germany", "イタリア": "Italy", "スペイン": "Spain",
+  "韓国": "South Korea", "カナダ": "Canada", "オーストラリア": "Australia", "インド": "India",
+  "中国": "China", "メキシコ": "Mexico", "アルゼンチン": "Argentina", "サッカー": "Football",
+  "野球": "Baseball", "バスケットボール": "Basketball", "テニス": "Tennis", "バレーボール": "Volleyball",
+  "ラグビー": "Rugby", "ゴルフ": "Golf", "卓球": "Table tennis", "バドミントン": "Badminton",
+  "水泳": "Swimming", "陸上": "Track", "自転車": "Cycling"
+};
+
+function translateLegacyResult(text) {
+  return String(text ?? "").replace(/(\d+)位/g, "#$1").split(/(\s+)/).map((part) => LEGACY_RACER_NAMES[part] ?? part).join("");
+}
+
 function renderRaceHistory() {
   raceLogList.innerHTML = "";
   if (state.raceHistory.length === 0) {
     const item = document.createElement("li");
-    item.textContent = "まだログはありません。";
+    item.textContent = "No races yet.";
     raceLogList.append(item);
     return;
   }
 
   state.raceHistory.slice(0, 8).forEach((entry) => {
     const item = document.createElement("li");
-    const leaders = entry.order.slice(0, 3).join(" / ");
-    item.textContent = `#${entry.raceIndex} ${entry.result} ${leaders}`;
+    const leaders = entry.order.slice(0, 3).map(translateLegacyResult).join(" / ");
+    const result = entry.result === "全員脱落" ? "DRAW" : translateLegacyResult(entry.result);
+    item.textContent = `#${entry.raceIndex} ${result} ${leaders}`;
     raceLogList.append(item);
   });
 }
@@ -2079,12 +2095,12 @@ function renderRaceHistory() {
 function persistRaceResult(resultLabel) {
   const order = buildRaceRanking().map((entry) => {
     if (entry.type === "finished") {
-      return `${entry.rank}位 ${entry.racer.label} ${formatTime(entry.racer.finishTime)}`;
+      return `#${entry.rank} ${entry.racer.label} ${formatTime(entry.racer.finishTime)}`;
     }
     if (entry.type === "active") {
-      return `${entry.rank}位 ${entry.racer.label} ${entry.metric.toFixed(0)}px`;
+      return `#${entry.rank} ${entry.racer.label} ${entry.metric.toFixed(0)}px`;
     }
-    return `${entry.rank}位 ${entry.racer.label} DNF`;
+    return `#${entry.rank} ${entry.racer.label} DNF`;
   });
 
   state.raceHistory.unshift({
@@ -2113,6 +2129,8 @@ function createRacers(count) {
       id: index + 1,
       label: entrant.name,
       icon: entrant.icon ?? "",
+      entrantGroup: state.entrantGroup,
+      entrantId: entrant.id,
       showLabel: state.entrantGroup !== "colors" || Boolean(state.entrants[index]?.customName?.trim()),
       color: palette.color,
       wave: palette.wave,
@@ -2154,8 +2172,8 @@ function resetRace(autostart = false) {
   state.winnerBannerUntil = 0;
   state.resultBanner = null;
   raceTimer.textContent = "0.0s";
-  pauseButton.textContent = "一時停止";
-  updateStatus(autostart ? "進行中" : "待機中");
+  pauseButton.textContent = "Pause";
+  updateStatus(autostart ? "Racing" : "Ready");
   renderPodium();
   draw();
 }
@@ -2171,7 +2189,7 @@ function generateCourse(seedValue = seedInput.value) {
 
 function startRace() {
   if (state.course?.validForRace === false) {
-    updateStatus("コースをつなげてください");
+    updateStatus("Connect the course first");
     return;
   }
   if (recorderState.armed && recorderState.mode === "per-race" && !recorderState.mediaRecorder) {
@@ -2192,18 +2210,18 @@ function startRace() {
   state.winnerBannerUntil = 0;
   state.resultBanner = null;
   state.raceIndex += 1;
-  pauseButton.textContent = "一時停止";
-  updateStatus("進行中");
+  pauseButton.textContent = "Pause";
+  updateStatus("Racing");
   renderPodium();
 }
 
-function finishRace(reason = "全員ゴール", winner = null) {
+function finishRace(reason = "Finished", winner = null) {
   const finishedAt = performance.now();
   state.running = false;
   state.paused = false;
   state.winningRacer = winner;
-  const bannerLabel = winner ? winner.label : reason === "全員脱落" ? "DRAW" : "";
-  const bannerDuration = winner || reason === "全員脱落" ? 5000 : 0;
+  const bannerLabel = winner ? winner.label : reason === "All racers eliminated" ? "DRAW" : "";
+  const bannerDuration = winner || reason === "All racers eliminated" ? 5000 : 0;
   state.winnerBannerUntil = bannerDuration ? finishedAt + bannerDuration : 0;
   state.resultBanner = bannerLabel
     ? {
@@ -2217,7 +2235,7 @@ function finishRace(reason = "全員ゴール", winner = null) {
   state.nextAutoRaceAt = autoCycleInput.checked ? finishedAt + (bannerDuration || 1800) : 0;
   if (recorderState.mediaRecorder?.state === "recording" && isPerRaceRecording()) {
     recorderState.pendingStopAt = bannerDuration ? state.winnerBannerUntil : finishedAt + 1200;
-    recordStatus.textContent = "書き出し待ち";
+    recordStatus.textContent = "Saving soon";
   }
   persistRaceResult(bannerLabel || reason);
   updateStatus(reason);
@@ -2533,7 +2551,7 @@ function collideBreakWall(racer, wall, axis) {
   return true;
 }
 
-function eliminateRacer(racer, reason = "脱落") {
+function eliminateRacer(racer, reason = "eliminated") {
   if (racer.eliminated || racer.finished) {
     return;
   }
@@ -2758,7 +2776,7 @@ function updateRace(deltaSeconds) {
 
   const activeRacers = state.racers.filter((racer) => !racer.finished && !racer.eliminated);
   if (activeRacers.length === 0) {
-    finishRace("全員脱落");
+    finishRace("All racers eliminated");
     return;
   }
 
@@ -2769,7 +2787,7 @@ function updateRace(deltaSeconds) {
     }
   }
   if (!state.racers.some((racer) => !racer.finished && !racer.eliminated)) {
-    finishRace("全員脱落");
+    finishRace("All racers eliminated");
   }
 }
 
@@ -2916,6 +2934,96 @@ function drawTrack(timestamp) {
   }
 }
 
+const flagImages = new Map();
+const prefecturePaths = new Map();
+
+function getFlagImage(id) {
+  if (!flagImages.has(id)) {
+    const image = new Image();
+    image.src = new URL(`./assets/flags/${id}.svg`, import.meta.url).href;
+    flagImages.set(id, image);
+  }
+  const image = flagImages.get(id);
+  return image.complete && image.naturalWidth ? image : null;
+}
+
+function getPrefecturePath(id) {
+  if (!PREFECTURE_SHAPES[id]) return null;
+  if (!prefecturePaths.has(id)) {
+    const path = new Path2D();
+    PREFECTURE_SHAPES[id].points.forEach(([x, y], index) => {
+      if (index === 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
+    });
+    path.closePath();
+    prefecturePaths.set(id, path);
+  }
+  return prefecturePaths.get(id);
+}
+
+function drawEyes(racer, x, y, radius, spacing) {
+  const lookX = clamp(racer.vx / racer.speed, -1, 1) * radius * 0.25;
+  const lookY = clamp(racer.vy / racer.speed, -1, 1) * radius * 0.25;
+  context.fillStyle = "#fff8ef";
+  context.beginPath();
+  context.arc(x - spacing, y, radius, 0, Math.PI * 2);
+  context.arc(x + spacing, y, radius, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#171717";
+  context.beginPath();
+  context.arc(x - spacing + lookX, y + lookY, radius * 0.4, 0, Math.PI * 2);
+  context.arc(x + spacing + lookX, y + lookY, radius * 0.4, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawRacerBody(racer) {
+  const size = racer.size;
+  const shape = racer.entrantGroup === "prefectures" ? PREFECTURE_SHAPES[racer.entrantId] : null;
+  if (shape) {
+    const path = getPrefecturePath(racer.entrantId);
+    context.save();
+    context.scale(size * 0.9, size * 0.9);
+    context.fillStyle = racer.eliminated ? "#6f655f" : racer.color;
+    context.strokeStyle = "#273431";
+    context.lineWidth = 0.055;
+    context.lineJoin = "round";
+    context.fill(path);
+    context.stroke(path);
+    context.restore();
+    const radius = clamp(shape.face[2] * size * 0.26, 0.9, size * 0.075);
+    drawEyes(racer, shape.face[0] * size * 0.9, shape.face[1] * size * 0.9, radius, radius * 1.25);
+    return;
+  }
+
+  const flag = racer.entrantGroup === "countries" && !racer.eliminated ? getFlagImage(racer.entrantId) : null;
+  if (flag) {
+    context.drawImage(flag, -size / 2, -size / 2, size, size);
+    context.strokeStyle = "rgba(25, 35, 45, 0.8)";
+    context.lineWidth = Math.max(1, size * 0.045);
+    context.beginPath();
+    context.arc(0, 0, size * 0.48, 0, Math.PI * 2);
+    context.stroke();
+    drawEyes(racer, 0, size * 0.29, size * 0.075, size * 0.10);
+    return;
+  }
+
+  context.fillStyle = racer.eliminated ? "#6f655f" : racer.color;
+  context.beginPath();
+  context.arc(0, 0, size * 0.5, 0, Math.PI * 2);
+  context.fill();
+  if (racer.icon && !racer.eliminated) {
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = `${Math.round(size * 0.68)}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+    context.fillText(racer.icon, 0, -size * 0.1, size * 0.85);
+  }
+  context.fillStyle = "rgba(255,255,255,0.28)";
+  context.beginPath();
+  context.arc(-size * 0.14, -size * 0.18, size * 0.18, 0, Math.PI * 2);
+  context.fill();
+  drawEyes(racer, 0, -size * 0.06, size * 0.12, size * 0.13);
+}
+
 function drawRacers() {
   for (const racer of state.racers) {
     racer.squishX += (1 - racer.squishX) * 0.28;
@@ -2940,33 +3048,7 @@ function drawRacers() {
     context.save();
     context.translate(racer.x + racer.size * 0.5, racer.y + racer.size * 0.5);
     context.scale(racer.squishX, racer.squishY);
-    context.fillStyle = racer.eliminated ? "#6f655f" : racer.color;
-    context.beginPath();
-    context.arc(0, 0, racer.size * 0.5, 0, Math.PI * 2);
-    context.fill();
-    if (racer.icon && !racer.eliminated) {
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.font = `${Math.round(racer.size * 0.68)}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-      context.fillText(racer.icon, 0, -racer.size * 0.1, racer.size * 0.85);
-    }
-    context.fillStyle = "rgba(255,255,255,0.28)";
-    context.beginPath();
-    context.arc(-racer.size * 0.14, -racer.size * 0.18, racer.size * 0.18, 0, Math.PI * 2);
-    context.fill();
-    context.fillStyle = "#fff8ef";
-    context.beginPath();
-    context.arc(-racer.size * 0.13, -racer.size * 0.06, racer.size * 0.12, 0, Math.PI * 2);
-    context.arc(racer.size * 0.13, -racer.size * 0.06, racer.size * 0.12, 0, Math.PI * 2);
-    context.fill();
-
-    const eyeLookX = clamp(racer.vx / racer.speed, -1, 1) * racer.size * 0.025;
-    const eyeLookY = clamp(racer.vy / racer.speed, -1, 1) * racer.size * 0.025;
-    context.fillStyle = "#171717";
-    context.beginPath();
-    context.arc(-racer.size * 0.13 + eyeLookX, -racer.size * 0.06 + eyeLookY, racer.size * 0.045, 0, Math.PI * 2);
-    context.arc(racer.size * 0.13 + eyeLookX, -racer.size * 0.06 + eyeLookY, racer.size * 0.045, 0, Math.PI * 2);
-    context.fill();
+    drawRacerBody(racer);
     context.restore();
 
     if (racer.eliminated) {
@@ -3127,6 +3209,16 @@ function drawWinnerBanner(timestamp) {
   context.textAlign = "start";
 }
 
+function drawMapCredit() {
+  if (!state.racers.some((racer) => racer.entrantGroup === "prefectures")) return;
+  context.save();
+  context.fillStyle = COLORS.ink;
+  context.font = '10px "IBM Plex Sans JP", sans-serif';
+  context.textAlign = "left";
+  context.fillText("Map: MLIT / Kyodo News (CC BY 4.0), simplified", 24, canvas.height - 8);
+  context.restore();
+}
+
 function draw(timestamp = performance.now()) {
   if (!state.course) {
     return;
@@ -3136,6 +3228,7 @@ function draw(timestamp = performance.now()) {
   drawRacers();
   drawOverlay();
   drawWinnerBanner(timestamp);
+  drawMapCredit();
 }
 
 function maybeAutoAdvance(timestamp) {
@@ -3193,7 +3286,7 @@ function downloadBlob(blob, extension, filename = `shikaku-race-${Date.now()}.${
 function stopRecording() {
   recorderState.armed = false;
   if (!recorderState.mediaRecorder || recorderState.mediaRecorder.state !== "recording") {
-    recordStatus.textContent = "停止中";
+    recordStatus.textContent = "Stopped";
     return;
   }
   recorderState.pendingStopAt = 0;
@@ -3227,8 +3320,8 @@ function startRecording(skipRaceStart = false) {
   setRecordError("");
   const profile = getRecordingProfile();
   if (!profile) {
-    recordStatus.textContent = "未対応";
-    recordFormat.textContent = "MediaRecorder なし";
+    recordStatus.textContent = "Not supported";
+    recordFormat.textContent = "MediaRecorder unavailable";
     return;
   }
 
@@ -3239,7 +3332,7 @@ function startRecording(skipRaceStart = false) {
 
   if (isPerRaceRecording() && !state.running && !skipRaceStart) {
     recorderState.pendingStopAt = 0;
-    recordStatus.textContent = "次レース待機";
+    recordStatus.textContent = "Waiting for next race";
     return;
   }
 
@@ -3281,14 +3374,14 @@ function startRecording(skipRaceStart = false) {
     recorderState.mediaRecorder = null;
     downloadBlob(sourceBlob, recorderState.targetExtension, recorderState.filename);
     recordStatus.textContent =
-      recorderState.armed && recorderState.mode === "per-race" ? "次レース待機" : "停止中";
+      recorderState.armed && recorderState.mode === "per-race" ? "Waiting for next race" : "Stopped";
     recordFormat.textContent = mediaRecorder.mimeType || profile.label;
     setRecordError("");
     recorderState.filename = "";
   };
 
   mediaRecorder.start();
-  recordStatus.textContent = isPerRaceRecording() ? "1レース録画中" : "録画中";
+  recordStatus.textContent = isPerRaceRecording() ? "Recording race" : "Recording";
   recordFormat.textContent = mediaRecorder.mimeType || profile.label;
 
   if (!state.running && !skipRaceStart) {
@@ -3329,10 +3422,16 @@ function applyLoadedCourse(payload) {
   );
   updateMovingWallSpeedLabel();
 
+  const loadedWidthMode = payload.widthMode ?? getWidthMode(Number(payload.widthVariance ?? widthVarianceInput.value));
+  const widthLabel = loadedWidthMode.min === loadedWidthMode.max
+    ? `${loadedWidthMode.min} cell`
+    : `${loadedWidthMode.min}-${loadedWidthMode.max} cells`;
+  const resolvedStyle = payload.resolvedStyle ?? payload.requestedStyle ?? "manual";
+
   state.course = {
     title: "SHIKAKU RACE",
     requestedStyle: payload.requestedStyle ?? payload.resolvedStyle ?? "manual",
-    resolvedStyle: payload.resolvedStyle ?? payload.requestedStyle ?? "manual",
+    resolvedStyle: resolvedStyle === "手動編集" ? "custom" : resolvedStyle,
     seed: Number(payload.seed ?? seedInput.value),
     gridCols: payload.gridCols ?? payload.gridSize ?? GRID_COLS,
     gridRows: payload.gridRows ?? payload.gridSize ?? GRID_ROWS,
@@ -3343,7 +3442,7 @@ function applyLoadedCourse(payload) {
     breakWallCount: Number(payload.breakWallCount ?? breakWallCountInput.value),
     movingWallCount: Number(payload.movingWallCount ?? (payload.movingWallDirection && payload.movingWallDirection !== "none" ? 1 : 0)),
     branchCount: Number(payload.branchCount ?? 0),
-    widthMode: payload.widthMode ?? getWidthMode(Number(payload.widthVariance ?? widthVarianceInput.value)),
+    widthMode: { ...loadedWidthMode, label: widthLabel },
     movingWallDirection: payload.movingWallDirection ?? "right",
     movingWallSpeedRate: Number(payload.movingWallSpeedRate ?? Number(movingWallSpeedInput.value) / 180),
     racerSpeed: Number(payload.racerSpeed ?? clamp((payload.cellSize ?? 20) * 4.5, 90, 170)),
@@ -3389,7 +3488,7 @@ fillSelectOptions();
 loadRaceHistory();
 renderRaceHistory();
 outputPresetSelect.value = OUTPUT_PRESETS[0].id;
-recordFormat.textContent = getRecordingProfile()?.label ?? "未対応";
+recordFormat.textContent = getRecordingProfile()?.label ?? "Not supported";
 updateWidthVarianceLabel();
 updateBranchRateLabel();
 updateBreakWallLabel();
@@ -3451,7 +3550,7 @@ let paintingCourse = false;
 canvas.addEventListener("pointerdown", (event) => {
   if (event.button !== 0 || courseEditModeInput.value === "off") return;
   if (state.running) {
-    courseEditStatus.textContent = "コースの編集はレース終了後に行ってください。";
+    courseEditStatus.textContent = "Edit the course after the race ends.";
     return;
   }
   event.preventDefault();
@@ -3524,8 +3623,8 @@ pauseButton.addEventListener("click", () => {
     return;
   }
   state.paused = !state.paused;
-  pauseButton.textContent = state.paused ? "再開" : "一時停止";
-  updateStatus(state.paused ? "停止中" : "進行中");
+  pauseButton.textContent = state.paused ? "Resume" : "Pause";
+  updateStatus(state.paused ? "Paused" : "Racing");
 });
 
 resetButton.addEventListener("click", () => {
@@ -3548,7 +3647,7 @@ loadJsonButton.addEventListener("click", () => {
   try {
     applyLoadedCourse(JSON.parse(courseJson.value));
   } catch (error) {
-    updateStatus("JSONエラー");
+    updateStatus("Invalid JSON");
   }
 });
 

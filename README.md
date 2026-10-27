@@ -1,29 +1,36 @@
 # Shikaku Race Studio
 
-YouTube Shorts や正方形動画向けの、観戦型レース動画を制作するアプリです。
+Create and record watchable race videos for YouTube Shorts and square social posts.
 
-## 使い方
+## Usage
 
-1. 出力サイズとレーサー数を選びます。
-2. `Racers` でカラー、国・地域、都道府県、市区町村、スポーツを選び、各レーサーの種類や名前を設定します。市区町村など一覧にない名前も入力できます。
-3. `Course Generator` でプリセットや道の長さ、道幅、分岐、ギミックを設定し、コースを生成します。
-4. `Course Design` で配色と壁の模様を選びます。手動編集を選択すると、プレビュー上をクリック・ドラッグして通路や壁を描けます。全スタートからゴールに到達できない間はレースを開始できません。
-5. レースを開始し、必要に応じてキャンバス映像を録画します。
+1. Select a video size and the number of racers.
+2. In `Racers`, choose colors, countries, Japanese prefectures, municipalities, or sports. Each racer can have a custom name.
+3. In `Course Generator`, choose a preset or adjust the route, width, branches, and obstacles.
+4. In `Course Design`, choose a palette and wall style. To edit a course, select a drawing mode and click or drag on the preview. All starts must be connected to the finish.
+5. Start a race and optionally record it. Course JSON preserves the course, design, and racer selections.
 
-編集したコース、配色、壁の模様、参加者の設定は `Course JSON` に含まれ、読み込んで再利用できます。
+The browser selects a supported recording format: MP4 when available, otherwise WebM. Choose continuous recording or a separate file per race.
 
-## 録画
+## Map and flag credits
 
-録画形式はブラウザの `MediaRecorder` 対応に依存します。MP4 に対応する環境では MP4、対応していない場合は WebM で保存します。レースごとの保存と連続録画を選択できます。
+- Prefecture characters use simplified outlines of each prefecture's largest landmass, derived from [MLIT National Land Numerical Information: Administrative Areas (2025)](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html), via [Kyodo News' japan-choropleth](https://github.com/kyodo-official/japan-choropleth). The original data is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shapes were simplified and normalized for this app; smaller islands were omitted.
+- Flag graphics are from [Circle Flags by HatScripts](https://github.com/HatScripts/circle-flags), distributed under the MIT License. See `assets/flags/LICENSE.md`.
 
-## ローカル実行
+To regenerate the prefecture shapes from the upstream GeoJSON:
 
-静的サイトなので、任意のローカルサーバーで配信できます。
+```bash
+node scripts/generate-prefecture-shapes.mjs /path/to/prefectures.geojson
+```
+
+## Run locally
+
+Serve the static site with any local HTTP server:
 
 ```bash
 python3 -m http.server 4173
 ```
 
-## デプロイ
+## Deploy
 
-GitHub の `main` への push 後、連携済み Vercel プロジェクトが自動デプロイします。
+The linked Vercel project automatically deploys pushes to `main`.

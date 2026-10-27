@@ -1,26 +1,26 @@
 export const COURSE_THEMES = {
   original: {
-    label: "テラコッタ",
+    label: "Terracotta",
     page: "#f6efe2", stage: "#c8bea8", wall: "#b86230", wallAlt: "#cb7440",
     mortar: "#f6ddc6", path: "#f7f0df", breakWall: "#8d4f2c", movingWall: "#4b82c9"
   },
   ocean: {
-    label: "オーシャン",
+    label: "Ocean",
     page: "#e7f5f2", stage: "#9ccfc8", wall: "#24747a", wallAlt: "#348991",
     mortar: "#b6e5dd", path: "#f6fffc", breakWall: "#d87642", movingWall: "#3974bd"
   },
   candy: {
-    label: "キャンディ",
+    label: "Candy",
     page: "#fff2df", stage: "#edc7af", wall: "#d67664", wallAlt: "#e79777",
     mortar: "#ffe7cf", path: "#fff9ef", breakWall: "#a65359", movingWall: "#6b85c6"
   },
   forest: {
-    label: "フォレスト",
+    label: "Forest",
     page: "#edf4e1", stage: "#afc6a2", wall: "#397957", wallAlt: "#539466",
     mortar: "#d8ebc5", path: "#fbf9e8", breakWall: "#a96836", movingWall: "#568cc0"
   },
   twilight: {
-    label: "トワイライト",
+    label: "Twilight",
     page: "#eeeafa", stage: "#bab1d0", wall: "#515d8e", wallAlt: "#6776a5",
     mortar: "#d3d8ef", path: "#fbf8ff", breakWall: "#a45170", movingWall: "#4891ac"
   }
@@ -43,28 +43,28 @@ const municipalities = [
 
 export const ENTRANT_GROUPS = {
   colors: {
-    label: "カラー",
+    label: "Colors",
     entries: ["ORANGE", "MINT", "BLUE", "YELLOW", "VIOLET", "PINK"].map((name) => ({ id: name, name }))
   },
   countries: {
-    label: "国・地域",
+    label: "Countries",
     entries: [
-      ["jp", "日本", "🇯🇵"], ["us", "アメリカ", "🇺🇸"], ["fr", "フランス", "🇫🇷"],
-      ["br", "ブラジル", "🇧🇷"], ["gb", "イギリス", "🇬🇧"], ["de", "ドイツ", "🇩🇪"],
-      ["it", "イタリア", "🇮🇹"], ["es", "スペイン", "🇪🇸"], ["kr", "韓国", "🇰🇷"],
-      ["ca", "カナダ", "🇨🇦"], ["au", "オーストラリア", "🇦🇺"], ["in", "インド", "🇮🇳"],
-      ["cn", "中国", "🇨🇳"], ["mx", "メキシコ", "🇲🇽"], ["ar", "アルゼンチン", "🇦🇷"]
+      ["jp", "Japan", "🇯🇵"], ["us", "United States", "🇺🇸"], ["fr", "France", "🇫🇷"],
+      ["br", "Brazil", "🇧🇷"], ["gb", "United Kingdom", "🇬🇧"], ["de", "Germany", "🇩🇪"],
+      ["it", "Italy", "🇮🇹"], ["es", "Spain", "🇪🇸"], ["kr", "South Korea", "🇰🇷"],
+      ["ca", "Canada", "🇨🇦"], ["au", "Australia", "🇦🇺"], ["in", "India", "🇮🇳"],
+      ["cn", "China", "🇨🇳"], ["mx", "Mexico", "🇲🇽"], ["ar", "Argentina", "🇦🇷"]
     ].map(([id, name, icon]) => ({ id, name, icon }))
   },
-  prefectures: { label: "都道府県", entries: prefectures.map((name) => ({ id: name, name })) },
-  municipalities: { label: "市区町村", entries: municipalities.map((name) => ({ id: name, name })) },
+  prefectures: { label: "Japanese prefectures", entries: prefectures.map((name) => ({ id: name, name })) },
+  municipalities: { label: "Japanese municipalities", entries: municipalities.map((name) => ({ id: name, name })) },
   sports: {
-    label: "スポーツ",
+    label: "Sports",
     entries: [
-      ["football", "サッカー", "⚽"], ["baseball", "野球", "⚾"], ["basketball", "バスケットボール", "🏀"],
-      ["tennis", "テニス", "🎾"], ["volleyball", "バレーボール", "🏐"], ["rugby", "ラグビー", "🏉"],
-      ["golf", "ゴルフ", "⛳"], ["table-tennis", "卓球", "🏓"], ["badminton", "バドミントン", "🏸"],
-      ["swimming", "水泳", "🏊"], ["running", "陸上", "🏃"], ["cycling", "自転車", "🚴"]
+      ["football", "Football", "⚽"], ["baseball", "Baseball", "⚾"], ["basketball", "Basketball", "🏀"],
+      ["tennis", "Tennis", "🎾"], ["volleyball", "Volleyball", "🏐"], ["rugby", "Rugby", "🏉"],
+      ["golf", "Golf", "⛳"], ["table-tennis", "Table tennis", "🏓"], ["badminton", "Badminton", "🏸"],
+      ["swimming", "Swimming", "🏊"], ["running", "Track", "🏃"], ["cycling", "Cycling", "🚴"]
     ].map(([id, name, icon]) => ({ id, name, icon }))
   }
 };
