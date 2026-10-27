@@ -1236,7 +1236,7 @@ function collectBarrierCells(grid, point, orientation) {
   return cells;
 }
 
-function buildBreakWalls(grid, path, count, cellSize, offsetX, offsetY) {
+function buildBreakWalls(grid, path, count, cellSize, offsetX, offsetY, finishZone) {
   const candidates = path
     .map((point, index) => ({ point, index }))
     .filter(({ index }) => index > Math.floor(path.length * 0.18) && index < Math.floor(path.length * 0.9));
@@ -1245,28 +1245,36 @@ function buildBreakWalls(grid, path, count, cellSize, offsetX, offsetY) {
   const barrierCount = Math.min(count, candidates.length);
 
   for (let index = 0; index < barrierCount; index += 1) {
-    const candidate = candidates[Math.floor(((index + 1) * candidates.length) / (barrierCount + 1))];
-    const orientation = getPathSegmentDirection(path, candidate.index);
-    const barrierCells = collectBarrierCells(grid, candidate.point, orientation === "horizontal" ? "horizontal" : "vertical");
-    if (barrierCells.length === 0) {
-      continue;
-    }
-    const key = barrierCells.map((cell) => `${cell.x},${cell.y}`).join("|");
-    if (used.has(key)) {
-      continue;
-    }
-    used.add(key);
+    const preferred = Math.floor(((index + 1) * candidates.length) / (barrierCount + 1));
+    const candidateOrder = candidates.map((_, candidateIndex) => candidateIndex)
+      .sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
 
-    for (const cell of barrierCells) {
-      walls.push({
-        cellX: cell.x,
-        cellY: cell.y,
-        x: offsetX + cell.x * cellSize,
-        y: offsetY + cell.y * cellSize,
-        width: cellSize,
-        height: cellSize,
-        broken: false
-      });
+    for (const candidateIndex of candidateOrder) {
+      const candidate = candidates[candidateIndex];
+      const orientation = getPathSegmentDirection(path, candidate.index);
+      const barrierCells = collectBarrierCells(grid, candidate.point, orientation === "horizontal" ? "horizontal" : "vertical");
+      const touchesFinish = barrierCells.some((cell) =>
+        cell.x >= finishZone.x && cell.x < finishZone.x + finishZone.width &&
+        cell.y >= finishZone.y && cell.y < finishZone.y + finishZone.height
+      );
+      const key = barrierCells.map((cell) => `${cell.x},${cell.y}`).join("|");
+      if (barrierCells.length === 0 || touchesFinish || used.has(key)) {
+        continue;
+      }
+      used.add(key);
+
+      for (const cell of barrierCells) {
+        walls.push({
+          cellX: cell.x,
+          cellY: cell.y,
+          x: offsetX + cell.x * cellSize,
+          y: offsetY + cell.y * cellSize,
+          width: cellSize,
+          height: cellSize,
+          broken: false
+        });
+      }
+      break;
     }
   }
   return walls;
@@ -1396,7 +1404,9 @@ function buildSwitchbackCourseCandidate(
     width: FINISH_SIZE,
     height: FINISH_SIZE
   });
-  const breakWalls = buildBreakWalls(grid, path, breakWallCount, cellSize, offsetX, offsetY);
+  const breakWalls = buildBreakWalls(grid, path, breakWallCount, cellSize, offsetX, offsetY, {
+    x: goalLeft, y: goalTop, width: FINISH_SIZE, height: FINISH_SIZE
+  });
   const movingWalls = buildMovingWalls(movingWallDirection, movingWallSpeedRate, randomFn);
 
   return {
@@ -1536,7 +1546,9 @@ function buildRandomCourseCandidate(
     width: FINISH_SIZE,
     height: FINISH_SIZE
   });
-  const breakWalls = buildBreakWalls(grid, path, breakWallCount, cellSize, offsetX, offsetY);
+  const breakWalls = buildBreakWalls(grid, path, breakWallCount, cellSize, offsetX, offsetY, {
+    x: goalLeft, y: goalTop, width: FINISH_SIZE, height: FINISH_SIZE
+  });
   const movingWalls = buildMovingWalls(movingWallDirection, movingWallSpeedRate, randomFn);
 
   return {
@@ -2248,6 +2260,18 @@ function intersectsRect(entity, rect) {
     entity.y < rect.y + rect.height &&
     entity.y + entity.size > rect.y
   );
+}
+
+function removeBreakWallsFromFinish(walls, finishRect) {
+  if (!finishRect) {
+    return walls;
+  }
+  return walls.filter((wall) => !(
+    wall.x < finishRect.x + finishRect.width &&
+    wall.x + wall.width > finishRect.x &&
+    wall.y < finishRect.y + finishRect.height &&
+    wall.y + wall.height > finishRect.y
+  ));
 }
 
 function isPointOnCourse(course, x, y) {
@@ -3458,7 +3482,7 @@ function applyLoadedCourse(payload) {
       (payload.finishRect ? buildFinishTriggerRectFromRect(payload.finishRect, payload.finishEntrance ?? "down") : null),
     pathRects: payload.pathRects ?? [],
     wallRects: payload.wallRects ?? [],
-    breakWalls: payload.breakWalls ?? [],
+    breakWalls: removeBreakWallsFromFinish(payload.breakWalls ?? [], payload.finishRect),
     movingWalls: payload.movingWalls ?? [],
     mainPathCells: payload.mainPathCells ?? [],
     pathIndexMap: Object.fromEntries((payload.mainPathCells ?? []).map((cell, index) => [`${cell.x},${cell.y}`, index])),

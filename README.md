@@ -31,6 +31,12 @@ Serve the static site with any local HTTP server:
 python3 -m http.server 4173
 ```
 
+Run the finish collision regression tests with Node.js:
+
+```bash
+node --test tests/finish-collision.test.cjs
+```
+
 ## Deploy
 
 The linked Vercel project automatically deploys pushes to `main`.
