@@ -1,0 +1,14 @@
+{
+  "name": "puyoracelab-video-preview",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Offline preview renderer for Shikaku Race Studio",
+  "scripts": {
+    "check": "node check-environment.cjs",
+    "preview": "node render-preview.cjs",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

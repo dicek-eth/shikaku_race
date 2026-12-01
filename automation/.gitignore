@@ -1,0 +1,8 @@
+node_modules/
+output/
+.env
+.env.*
+client_secret*.json
+token*.json
+*.mp4
+*.wav

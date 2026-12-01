@@ -2,6 +2,8 @@
 
 Create and record watchable race videos for YouTube Shorts and square social posts.
 
+[日本語マニュアル: Mac・Windowsでの起動と動画制作](docs/LOCAL_WORKFLOW.ja.md)
+
 ## Usage
 
 1. Select a video size and the number of racers.
