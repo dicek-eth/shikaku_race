@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
-const { createOfflineGame, render, FPS } = require("./render-preview.cjs");
+const { createOfflineGame, render, validateAudioOptions, FPS } = require("./render-preview.cjs");
 
 const RESULT_SECONDS = 5;
 const SHORT_LIMIT_SECONDS = 180;
@@ -60,21 +60,23 @@ function todayInJapan() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-function createPlan(date, report = () => {}, { category = "countries", racers = 4 } = {}) {
+function createPlan(date, report = () => {}, { category = "countries", racers = 4, sound = "softChime", music = "harmony" } = {}) {
   if (!validDate(date)) throw new Error("Date must be a valid YYYY-MM-DD.");
   if (!CATEGORIES.includes(category)) throw new Error(`Unknown category: ${category}`);
   if (!Number.isInteger(racers) || racers < 2 || racers > 6) throw new Error("Racers must be an integer from 2 to 6.");
+  validateAudioOptions(sound, music);
   const baseSeed = Number(date.replaceAll("-", "")) * 100;
   const candidates = [];
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const options = { seed: baseSeed + attempt, category, rotateEntrants: true, settings: { racerCount: racers } };
+    const options = { seed: baseSeed + attempt, category, rotateEntrants: true,
+      settings: { racerCount: racers, soundType: sound, musicMode: music } };
     const race = simulateRace(options);
     report({ seed: options.seed, winner: race?.winner ?? null });
     if (!race) continue;
     candidates.push(race);
     try {
       const races = selectRaces(candidates);
-      return { date, category, racers, desiredPublishAt: `${date}T18:00:00+09:00`, races,
+      return { date, category, racers, sound, music, desiredPublishAt: `${date}T18:00:00+09:00`, races,
         mainDurationSeconds: races.reduce((sum, item) => sum + item.durationFrames, 0) / FPS,
         shortDurationSeconds: races[0].durationFrames / FPS,
         publishing: "not configured" };
@@ -196,7 +198,7 @@ async function createEpisode(plan, outputDir) {
 }
 
 function parseEpisodeArgs(args) {
-  const parsed = { date: todayInJapan(), category: "countries", racers: 4, planOnly: false, outputDir: null };
+  const parsed = { date: todayInJapan(), category: "countries", racers: 4, sound: "softChime", music: "harmony", planOnly: false, outputDir: null };
   const seen = new Set();
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -207,30 +209,33 @@ function parseEpisodeArgs(args) {
       parsed.planOnly = true;
       continue;
     }
-    if (!["--date", "--output-dir", "--category", "--racers"].includes(arg)) throw new Error(`Unknown option: ${arg}`);
+    if (!["--date", "--output-dir", "--category", "--racers", "--sound", "--music"].includes(arg)) throw new Error(`Unknown option: ${arg}`);
     const value = args[++index];
     if (!value || value.startsWith("--")) throw new Error(`Missing value for ${arg}`);
     if (arg === "--date") parsed.date = value;
     if (arg === "--category") parsed.category = value;
     if (arg === "--racers") parsed.racers = Number(value);
+    if (arg === "--sound") parsed.sound = value;
+    if (arg === "--music") parsed.music = value;
     if (arg === "--output-dir") parsed.outputDir = path.resolve(value);
   }
   if (!validDate(parsed.date)) throw new Error("Date must be a valid YYYY-MM-DD.");
   if (!CATEGORIES.includes(parsed.category)) throw new Error(`Unknown category: ${parsed.category}`);
   if (!Number.isInteger(parsed.racers) || parsed.racers < 2 || parsed.racers > 6) throw new Error("Racers must be an integer from 2 to 6.");
+  validateAudioOptions(parsed.sound, parsed.music);
   if (parsed.planOnly === Boolean(parsed.outputDir)) throw new Error("Specify exactly one of --plan-only or --output-dir.");
   return parsed;
 }
 
 async function main() {
-  const { date, category, racers, planOnly, outputDir, help } = parseEpisodeArgs(process.argv.slice(2));
+  const { date, category, racers, sound, music, planOnly, outputDir, help } = parseEpisodeArgs(process.argv.slice(2));
   if (help) {
-    console.log("Usage: node episodes.cjs [--date YYYY-MM-DD] [--category countries] [--racers 4] --plan-only | --output-dir /new/directory");
+    console.log("Usage: node episodes.cjs [--date YYYY-MM-DD] [--category countries] [--racers 4] [--sound softChime] [--music harmony] --plan-only | --output-dir /new/directory");
     return;
   }
   if (outputDir && fs.existsSync(outputDir)) throw new Error(`Output directory already exists: ${outputDir}`);
   if (outputDir) fs.mkdirSync(path.dirname(outputDir), { recursive: true });
-  const plan = createPlan(date, ({ seed, winner }) => console.error(`Simulated seed ${seed}: ${winner ?? "no winner within limit"}`), { category, racers });
+  const plan = createPlan(date, ({ seed, winner }) => console.error(`Simulated seed ${seed}: ${winner ?? "no winner within limit"}`), { category, racers, sound, music });
   console.log(JSON.stringify(planOnly ? plan : await createEpisode(plan, outputDir), null, 2));
 }
 

@@ -139,6 +139,20 @@ node automation/episodes.cjs --category prefectures --racers 6 --output-dir auto
 
 日付は省略すると日本時間の当日が使われ、同じ日付・同じ設定では同じ候補を再現します。別の日付を使う場合は `--date 2026-12-03` のように指定します。３分以内に勝者が決まる候補を選び、本編を５〜８分にします。十分な候補が見つからない場合はエラーとなり、動画を投稿することはありません。
 
+### 音色と音階
+
+標準は、柔らかい音色の `softChime` と、レーサーごとに異なる音を同じ和音にそろえる `harmony` です。同時に壁に当たっても、音程がぶつかりにくくなります。作成済みの動画は変更されません。
+
+`--sound` と `--music` で音を変更できます。次の例は以前のシンセサイザー音と音階を選ぶ場合です。
+
+```bash
+node automation/episodes.cjs --category countries --racers 4 --sound synth --music pentatonic --output-dir automation/output/synth-01
+```
+
+`--sound` には `softChime`、`classic`、`glass`、`arcade`、`rubber`、`synth`、`marimba`、`dream`、`musicBox`、`harp` を指定できます。`--music` は `harmony`、`off`、`pentatonic`、`major`、`chord` から選べます。`harmony` 以外の音階や音色では、音が重なると響きが変わる場合があります。
+
+ブラウザ版では「Collision sound」と「Music pattern」から同じ設定を選べます。ローカル動画を作る場合、ブラウザ上の選択は自動では反映されないため、コマンドで指定してください。
+
 ## 5. 動画を確認して手動で投稿する
 
 両方のMP4を再生し、最初から最後まで映像があること、音が鳴ること、結果表示があることを確認してください。必要に応じて `youtube-main.txt`、`youtube-short.txt`、`social-caption.txt` の文章を編集します。ファイル内にある素材のクレジットは残してください。

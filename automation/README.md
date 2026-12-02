@@ -24,7 +24,19 @@ npm test
 Supported categories are `colors`, `countries`, `prefectures`, `municipalities`,
 and `sports`. The output is 720 x 1280 at 30 fps with H.264 video and AAC audio.
 Output files are never intentionally overwritten. The offline audio is a
-software approximation of the game's synthesizer rather than a browser recording.
+software approximation of the game's sounds rather than a browser recording.
+Both the browser and local renderer default to `softChime` and `harmony`, giving
+each racer a different note in the same chord. Previous audio options remain
+available, for example:
+
+```bash
+node episodes.cjs --sound synth --music pentatonic --output-dir output/synth-01
+```
+
+Sound choices are `softChime`, `classic`, `glass`, `arcade`, `rubber`, `synth`,
+`marimba`, `dream`, `musicBox`, and `harp`. Music choices are `harmony`, `off`,
+`pentatonic`, `major`, and `chord`. Browser selections do not change local
+renderer settings. Existing videos are not modified.
 
 The episode generator first simulates candidate races, rejecting races without a
 winner within the Shorts limit. It uses a deterministic date-based seed and

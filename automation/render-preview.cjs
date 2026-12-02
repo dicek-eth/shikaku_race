@@ -15,13 +15,20 @@ const FPS = 30;
 const SAMPLE_RATE = 44100;
 const WIDTH = 720;
 const HEIGHT = 1280;
+const SOUND_TYPES = ["softChime", "classic", "glass", "arcade", "rubber", "synth", "marimba", "dream", "musicBox", "harp"];
+const MUSIC_TYPES = ["harmony", "off", "pentatonic", "major", "chord"];
+
+function validateAudioOptions(sound, music) {
+  if (!SOUND_TYPES.includes(sound)) throw new Error(`Unknown sound: ${sound}`);
+  if (!MUSIC_TYPES.includes(music)) throw new Error(`Unknown music pattern: ${music}`);
+}
 
 function readOptions(argv) {
-  const options = { seconds: 10, seed: 42, category: "countries" };
+  const options = { seconds: 10, seed: 42, category: "countries", sound: "softChime", music: "harmony" };
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
     if (key === "--help") return { help: true };
-    if (!["--output", "--seconds", "--seed", "--category"].includes(key) || !argv[index + 1]) {
+    if (!["--output", "--seconds", "--seed", "--category", "--sound", "--music"].includes(key) || !argv[index + 1] || argv[index + 1].startsWith("--")) {
       throw new Error(`Unknown option or missing value: ${key}`);
     }
     options[key.slice(2)] = argv[++index];
@@ -32,6 +39,7 @@ function readOptions(argv) {
   if (!Number.isInteger(options.seconds) || options.seconds < 1 || options.seconds > 180) throw new Error("--seconds must be an integer from 1 to 180.");
   if (!Number.isSafeInteger(options.seed) || options.seed < 1) throw new Error("--seed must be a positive integer.");
   if (!["colors", "countries", "prefectures", "municipalities", "sports"].includes(options.category)) throw new Error("Unknown racer category.");
+  validateAudioOptions(options.sound, options.music);
   options.output = path.resolve(options.output);
   if (fs.existsSync(options.output)) throw new Error(`Output already exists: ${options.output}`);
   return options;
@@ -44,8 +52,8 @@ function createOfflineGame(options) {
     racerCount: 4, simSpeed: 1, pathLength: 36, widthVariance: 35,
     branchRate: 35, breakWallCount: 4, movingWallDirection: "up",
     movingWallSpeed: 180, seedInput: options.seed, wallStyle: "brick",
-    courseEditMode: "off", courseTheme: "original", soundType: "synth",
-    musicMode: "pentatonic", recordStatus: options.production ? "Race" : "Preview", recordFormat: "MP4",
+    courseEditMode: "off", courseTheme: "original", soundType: options.sound ?? "softChime",
+    musicMode: options.music ?? "harmony", recordStatus: options.production ? "Race" : "Preview", recordFormat: "MP4",
     ...(options.settings ?? {})
   };
   const document = {
@@ -90,25 +98,10 @@ function createOfflineGame(options) {
     playCollisionTone = (racer, impactSpeed) => {
       if (state.elapsed < racer.nextSoundAt) return;
       racer.nextSoundAt = state.elapsed + 0.08;
-      const preset = getSoundPreset();
-      const melody = getMusicPattern();
-      const noteIndex = racer.noteStep;
-      let frequency = racer.frequency;
-      if (preset.useRacerScale) {
-        const scale = racer.scalePattern?.length ? racer.scalePattern : [0];
-        frequency = intervalToFrequency(racer.rootFrequency ?? racer.frequency,
-          scale[noteIndex % scale.length] + (melody?.length ? melody[noteIndex % melody.length] : 0));
-        racer.noteStep += 1;
-      } else if (melody?.length) {
-        frequency = intervalToFrequency(racer.frequency, melody[noteIndex % melody.length]);
-        racer.noteStep += 1;
-      }
-      recordTone({ at: state.elapsed, frequency, wave: preset.primaryWave ?? racer.wave,
-        overtoneWave: preset.overtoneWave ?? 'sine', overtoneRatio: preset.overtoneRatio,
-        attack: preset.attack, decay: preset.decay, level: clamp((impactSpeed / 320) * preset.level, 0.05, 0.2) });
+      recordTone({ at: state.elapsed, racerId: racer.id, ...getCollisionTone(racer, impactSpeed) });
     };
     globalThis.game = {
-      state, updateRace, draw,
+      state, updateRace, draw, getCollisionTone,
       cacheStaticTrack() {
         drawBackground();
         drawBrickWalls(state.course.wallRects);
@@ -249,11 +242,11 @@ async function render(options) {
 async function main() {
   const options = readOptions(process.argv.slice(2));
   if (options.help) {
-    console.log("Usage: node render-preview.cjs --output /path/to/preview.mp4 [--seconds 10] [--seed 42] [--category countries]");
+    console.log("Usage: node render-preview.cjs --output /path/to/preview.mp4 [--seconds 10] [--seed 42] [--category countries] [--sound softChime] [--music harmony]");
     return;
   }
   console.log(JSON.stringify(await render(options)));
 }
 
 if (require.main === module) main().catch((error) => { console.error(error.message); process.exitCode = 1; });
-module.exports = { readOptions, makeWav, createOfflineGame, render, FPS };
+module.exports = { readOptions, makeWav, createOfflineGame, render, validateAudioOptions, FPS };

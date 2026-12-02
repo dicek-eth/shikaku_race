@@ -35,9 +35,16 @@ test("episode CLI validates categories, racer counts, and output choices", () =>
   const options = parseEpisodeArgs(["--date", "2026-12-02", "--category", "prefectures", "--racers", "6", "--plan-only"]);
   assert.equal(options.category, "prefectures");
   assert.equal(options.racers, 6);
+  assert.equal(options.sound, "softChime");
+  assert.equal(options.music, "harmony");
   assert.equal(options.planOnly, true);
+  const legacy = parseEpisodeArgs(["--sound", "synth", "--music", "pentatonic", "--plan-only"]);
+  assert.equal(legacy.sound, "synth");
+  assert.equal(legacy.music, "pentatonic");
   assert.throws(() => parseEpisodeArgs(["--plan-only", "--category", "bad"]), /Unknown category/);
   assert.throws(() => parseEpisodeArgs(["--plan-only", "--racers", "7"]), /2 to 6/);
+  assert.throws(() => parseEpisodeArgs(["--plan-only", "--sound", "bad"]), /Unknown sound/);
+  assert.throws(() => parseEpisodeArgs(["--plan-only", "--music", "bad"]), /Unknown music/);
   assert.throws(() => parseEpisodeArgs(["--plan-only", "--output-dir", "output"]), /exactly one/);
   assert.throws(() => parseEpisodeArgs(["--plan-only", "--typo"]), /Unknown option/);
   assert.throws(() => parseEpisodeArgs(["--plan-only", "--date"]), /Missing value/);

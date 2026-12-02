@@ -12,10 +12,40 @@ test("preview requires a new MP4 output and validates settings", () => {
   assert.equal(options.output, output);
   assert.equal(options.seconds, 5);
   assert.equal(options.seed, 2);
+  assert.equal(options.sound, "softChime");
+  assert.equal(options.music, "harmony");
+  const legacy = readOptions(["--output", output, "--sound", "synth", "--music", "pentatonic"]);
+  assert.equal(legacy.sound, "synth");
+  assert.equal(legacy.music, "pentatonic");
   assert.throws(() => readOptions([]), /output/);
   assert.throws(() => readOptions(["--output", output, "--seconds", "0"]), /seconds/);
   assert.throws(() => readOptions(["--output", output, "--category", "unknown"]), /category/);
+  assert.throws(() => readOptions(["--output", output, "--sound", "unknown"]), /Unknown sound/);
+  assert.throws(() => readOptions(["--output", output, "--music", "unknown"]), /Unknown music/);
   assert.throws(() => readOptions(["--output", __filename]), /\.mp4/);
+});
+
+test("default collision sounds give six racers distinct notes in one chord", () => {
+  const { game } = createOfflineGame({ seed: 42, category: "colors", settings: { racerCount: 6 } });
+  const tones = Array.from(game.state.racers, (racer) => game.getCollisionTone(racer, 200));
+  assert.deepEqual(tones.map((tone) => Math.round(12 * Math.log2(tone.frequency / 261.625565))), [0, 4, 7, 12, 16, 19]);
+  assert.equal(new Set(tones.map((tone) => tone.frequency)).size, 6);
+  for (const tone of tones) {
+    assert.equal(tone.wave, "sine");
+    assert.equal(tone.overtoneWave, "triangle");
+    assert.equal(tone.overtoneRatio, 2);
+  }
+  assert.equal(game.getCollisionTone(game.state.racers[0], 200).frequency, tones[0].frequency);
+});
+
+test("legacy synthesizer and melody remain selectable", () => {
+  const { game } = createOfflineGame({ seed: 42, category: "colors", sound: "synth", music: "pentatonic" });
+  const racer = game.state.racers[1];
+  const originalStep = racer.noteStep;
+  const tone = game.getCollisionTone(racer, 200);
+  assert.equal(tone.wave, "sawtooth");
+  assert.equal(tone.overtoneWave, "square");
+  assert.equal(racer.noteStep, originalStep + 1);
 });
 
 test("preview does not overwrite an existing video", () => {

@@ -114,7 +114,18 @@ const RACER_SYNTH_PROFILES = [
   { rootInterval: 9, scalePattern: [0, 3, 5, 8, 10, 12] }
 ];
 
+const HARMONY_ROOT = 261.625565;
+const HARMONY_VOICES = [0, 4, 7, 12, 16, 19];
+
 const SOUND_PRESETS = {
+  softChime: {
+    primaryWave: "sine",
+    overtoneWave: "triangle",
+    overtoneRatio: 2,
+    attack: 0.008,
+    decay: 0.16,
+    level: 0.65
+  },
   classic: {
     primaryWave: "sine",
     overtoneWave: "triangle",
@@ -303,6 +314,37 @@ function getMusicPattern() {
 
 function intervalToFrequency(rootFrequency, semitoneOffset) {
   return rootFrequency * 2 ** (semitoneOffset / 12);
+}
+
+function getCollisionTone(racer, impactSpeed) {
+  const preset = getSoundPreset();
+  const melody = getMusicPattern();
+  const noteIndex = racer.noteStep;
+  let frequency = racer.frequency;
+
+  if (musicModeInput.value === "harmony") {
+    const voice = HARMONY_VOICES[(racer.id - 1) % HARMONY_VOICES.length];
+    frequency = intervalToFrequency(HARMONY_ROOT, voice);
+  } else if (preset.useRacerScale) {
+    const racerScale = racer.scalePattern?.length ? racer.scalePattern : [0];
+    const racerStep = racerScale[noteIndex % racerScale.length];
+    const melodyStep = melody?.length ? melody[noteIndex % melody.length] : 0;
+    frequency = intervalToFrequency(racer.rootFrequency ?? racer.frequency, racerStep + melodyStep);
+    racer.noteStep = noteIndex + 1;
+  } else if (melody?.length) {
+    frequency = intervalToFrequency(racer.frequency, melody[noteIndex % melody.length]);
+    racer.noteStep = noteIndex + 1;
+  }
+
+  return {
+    frequency,
+    wave: preset.primaryWave ?? racer.wave,
+    overtoneWave: preset.overtoneWave ?? "sine",
+    overtoneRatio: preset.overtoneRatio,
+    attack: preset.attack,
+    decay: preset.decay,
+    level: clamp((impactSpeed / 320) * preset.level, 0.05, 0.2)
+  };
 }
 
 function getEntrant(index) {
@@ -610,35 +652,18 @@ function playCollisionTone(racer, impactSpeed) {
 
   racer.nextSoundAt = now + 0.08;
 
-  const preset = getSoundPreset();
-  const melody = getMusicPattern();
-  let baseFrequency = racer.frequency;
-  const noteIndex = racer.noteStep;
-  if (preset.useRacerScale) {
-    const racerScale = racer.scalePattern?.length ? racer.scalePattern : [0];
-    const racerStep = racerScale[noteIndex % racerScale.length];
-    const melodyStep = melody?.length ? melody[noteIndex % melody.length] : 0;
-    baseFrequency = intervalToFrequency(racer.rootFrequency ?? racer.frequency, racerStep + melodyStep);
-    racer.noteStep = noteIndex + 1;
-  } else if (melody?.length) {
-    const step = melody[noteIndex % melody.length];
-    baseFrequency = intervalToFrequency(racer.frequency, step);
-    racer.noteStep = noteIndex + 1;
-  }
-
+  const tone = getCollisionTone(racer, impactSpeed);
   const primary = audioState.context.createOscillator();
   const overtone = audioState.context.createOscillator();
   const gain = audioState.context.createGain();
-  const level = clamp((impactSpeed / 320) * preset.level, 0.05, 0.2);
-
-  primary.type = preset.primaryWave ?? racer.wave;
-  overtone.type = preset.overtoneWave ?? "sine";
-  primary.frequency.setValueAtTime(baseFrequency, now);
-  overtone.frequency.setValueAtTime(baseFrequency * preset.overtoneRatio, now);
+  primary.type = tone.wave;
+  overtone.type = tone.overtoneWave;
+  primary.frequency.setValueAtTime(tone.frequency, now);
+  overtone.frequency.setValueAtTime(tone.frequency * tone.overtoneRatio, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(level, now + preset.attack);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + preset.decay);
+  gain.gain.exponentialRampToValueAtTime(tone.level, now + tone.attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + tone.decay);
 
   primary.connect(gain);
   overtone.connect(gain);
@@ -646,8 +671,8 @@ function playCollisionTone(racer, impactSpeed) {
 
   primary.start(now);
   overtone.start(now);
-  primary.stop(now + preset.decay);
-  overtone.stop(now + preset.decay);
+  primary.stop(now + tone.decay);
+  overtone.stop(now + tone.decay);
 }
 
 function fillSelectOptions() {
